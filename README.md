@@ -1,10 +1,10 @@
 <div align="center">
 
-#  IntelliQuery
+# NakedData
 
 ## Drop a Dataset. Ask a Question. Get the Truth.
 
-Upload any CSV, Excel, or connect MongoDB get grounded, citation-backed insights powered by a local LangGraph + Ollama pipeline. No cloud keys. No lock-in. No hallucinations.
+Upload any CSV, Excel, or connect MongoDB — get grounded, citation-backed insights powered by a local LangGraph + Ollama pipeline. No cloud keys. No lock-in. No hallucinations.
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](#tech-stack)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=for-the-badge&logo=fastapi&logoColor=white)](#tech-stack)
@@ -13,33 +13,35 @@ Upload any CSV, Excel, or connect MongoDB get grounded, citation-backed insights
 [![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-111827?style=for-the-badge)](#tech-stack)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Embeddings%20%26%20Memory-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](#tech-stack)
 
+**Built by [Anshuman Prakash](#author)** · [Live Demo](https://talk-to-data-8vhl.vercel.app/)
+
 </div>
 
 ---
 
 ## What This Does, in One Paragraph
 
-IntelliQuery accepts any structured dataset CSV, Excel (single or multi-sheet), or a MongoDB collection URI and lets non-technical users interrogate it in plain English. Under the hood a **LangGraph agentic pipeline** routes each question through schema detection, pandas computation, semantic retrieval from MongoDB embeddings, and a local **Ollama LLM** that writes a grounded, jargon-free answer. Charts appear only when a visual genuinely adds meaning. Every response cites the row count, column, and file it drew from, so the user always knows *why* the answer is what it is.
+NakedData accepts any structured dataset — CSV, Excel (single or multi-sheet), or a MongoDB collection URI — and lets non-technical users interrogate it in plain English. Under the hood a **LangGraph agentic pipeline** routes each question through schema detection, pandas computation, semantic retrieval from MongoDB embeddings, and a local **Ollama LLM** that writes a grounded, jargon-free answer. Charts appear only when a visual genuinely adds meaning. Every response cites the row count, column, and file it drew from, so the user always knows *why* the answer is what it is. Your data, stripped of noise — nothing hidden, nothing invented.
 
 ---
 
 ## Core Pillars (Mapped to the Challenge Brief)
 
-| Pillar | How IntelliQuery delivers it |
-|--------|-----------------------------|
-| **Clarity** | Ollama is prompted to write for a non-expert audience no jargon, no raw numbers without context, bold highlights on the single most important figure |
+| Pillar | How NakedData delivers it |
+|--------|---------------------------|
+| **Clarity** | Ollama is prompted to write for a non-expert audience — no jargon, no raw numbers without context, bold highlights on the single most important figure |
 | **Trust** | Every answer includes a source footer: filename · row count · column used · computation applied. MongoDB stores past Q&A pairs so recurring questions get consistent, reproducible answers |
-| **Speed** | Schema detection and embedding lookup run in parallel inside the LangGraph graph. Ollama (llama3) runs locally no network round-trips to a cloud LLM |
+| **Speed** | Schema detection and embedding lookup run in parallel inside the LangGraph graph. Ollama (llama3) runs locally — no network round-trips to a cloud LLM |
 
 ---
 
-##  What’s In It
+## What's In It
 
-- **Ollama-powered local LLM.** No API key required runs entirely on your machine with Ollama.
+- **Ollama-powered local LLM.** No API key required — runs entirely on your machine with Ollama.
 
 - **LangGraph-based intelligent pipeline.** Each query flows through structured nodes: intent classification, schema resolution, pandas computation, embedding retrieval, answer synthesis, and optional chart generation.
 
-- **Flexible multi-dataset support.** Upload one or multiple datasets at startup. Automatically detects column roles for each dataset no hardcoding required.
+- **Flexible multi-dataset support.** Upload one or multiple datasets at startup. Automatically detects column roles for each dataset — no hardcoding required.
 
 - **MongoDB-backed embeddings & memory.** Stores dataset embeddings using MongoDB Atlas Vector Search (or local MongoDB). Previously asked queries are cached for faster and more consistent follow-ups.
 
@@ -60,8 +62,8 @@ When no dataset is loaded the app renders a full-screen drop zone before the cha
 When a file is uploaded:
 1. The dataset is chunked into summary-level documents (per-column statistics, unique value lists, top-N breakdowns).
 2. Each chunk is embedded via a sentence-transformer model running locally.
-3. Embeddings and metadata are written to a MongoDB collection (`intelliquery_embeddings`).
-4. Past user queries and their verified answers are stored in a second collection (`intelliquery_query_history`).
+3. Embeddings and metadata are written to a MongoDB collection (`nakeddata_embeddings`).
+4. Past user queries and their verified answers are stored in a second collection (`nakeddata_query_history`).
 
 At query time, the LangGraph retrieval node performs a vector similarity search to pull the most relevant context chunks before the LLM sees anything.
 
@@ -76,7 +78,7 @@ classify_intent
       └─── is_general ──────────────────────────────────────────────────────────────────► direct_llm_answer
 ```
 
-Each node is a pure Python function. LangGraph handles state threading, so any node can read what any earlier node produced. The `run_pandas_ops` node can chain multiple operations (groupby, rolling average, percentage share, rank, correlation) based on what the question requires, it is not limited to a single aggregation strategy.
+Each node is a pure Python function. LangGraph handles state threading, so any node can read what any earlier node produced. The `run_pandas_ops` node can chain multiple operations (groupby, rolling average, percentage share, rank, correlation) based on what the question requires — it is not limited to a single aggregation strategy.
 
 ### Ollama LLM Integration
 The `synthesize_answer` and `direct_llm_answer` nodes call Ollama via its REST API (`http://localhost:11434`). Model is configurable via `.env`. Default is `llama3`. The system prompt instructs the model to:
@@ -164,7 +166,7 @@ flowchart TD
 ## Project Structure
 
 ```
-intelliquery/
+nakeddata/
 ├── backend/
 │   ├── main.py                  # FastAPI app, CORS, router registration
 │   ├── requirements.txt
@@ -244,7 +246,7 @@ Copy `.env.example` to `.env` and fill in your values:
 ```env
 # MongoDB
 MONGO_URI=mongodb://localhost:27017
-MONGO_DB_NAME=intelliquery
+MONGO_DB_NAME=nakeddata
 
 # Ollama
 OLLAMA_BASE_URL=http://localhost:11434
@@ -321,6 +323,9 @@ scikit-learn==1.5.0
 
 ## Design Decisions
 
+**Why "NakedData"?**
+The name is the promise: data with nothing hiding it. No black-box summaries, no numbers the model made up, no insight you can't trace back to a row and a column. Every answer shows exactly what it is made of.
+
 **Why Ollama instead of a cloud LLM?**
 The challenge brief asks for free-tier AI. Ollama runs open-weight models (Llama 3, Mistral, Gemma) fully locally, with no rate limits, no API keys, and no data leaving the machine — important when datasets may contain sensitive business figures.
 
@@ -328,7 +333,7 @@ The challenge brief asks for free-tier AI. Ollama runs open-weight models (Llama
 A single prompt that receives both the full dataset context and the user question tends to produce verbose, unfocused answers. Breaking the pipeline into nodes means each step does one thing well: schema resolution does not guess about intent, pandas computation does not hallucinate numbers, and the LLM only synthesises — it never does arithmetic.
 
 **Why MongoDB for embeddings?**
-MongoDB Atlas Vector Search (and its local equivalent `mongosh` with `$vectorSearch`) is accessible on the free tier and integrates naturally with the document store already needed for query history. Keeping embeddings and history in the same database simplifies the stack.
+MongoDB Atlas Vector Search (and its local equivalent via `$vectorSearch`) is accessible on the free tier and integrates naturally with the document store already needed for query history. Keeping embeddings and history in the same database simplifies the stack.
 
 **Why conditional charts?**
 Rendering a bar chart for a question like "what is the average order value?" adds no information. The `decide_chart` node applies a simple rule: if the answer contains a ranked or time-ordered list of three or more items, a chart is produced. Otherwise the answer is text only. This makes the UI feel like an analyst rather than a dashboard.
@@ -337,15 +342,25 @@ Rendering a bar chart for a question like "what is the average order value?" add
 
 ## Hackathon Use Case Coverage
 
-| Use Case | IntelliQuery Behaviour |
-|----------|-----------------------|
+| Use Case | NakedData Behaviour |
+|----------|---------------------|
 | **Understand what changed** | `run_pandas_ops` computes period-over-period deltas; `retrieve_embeddings` pulls prior period context; Ollama names the top contributing dimension |
 | **Compare** | Parallel grouped aggregations across dimensions; consistent metric definitions enforced by schema detection; ambiguous time references resolved by date column parsing |
-| **Breakdown / Decomposition** | Contribution analysis node decomposes a total into its parts, sorted by share; returns both a table and a Ollama-written narrative |
+| **Breakdown / Decomposition** | Contribution analysis node decomposes a total into its parts, sorted by share; returns both a table and an Ollama-written narrative |
 | **Summarise** | `retrieve_embeddings` pulls the full-context summary chunk stored at upload time; Ollama writes a concise leadership-ready update |
 
 ---
 
-## Deployed link : https://talk-to-data-8vhl.vercel.app/
+## Deployed Link
 
-*Built for the NatWest Group Hackathon — Talk to Data: Seamless Self-Service Intelligence.*
+**https://talk-to-data-8vhl.vercel.app/**
+
+---
+
+## Author
+
+**Anshuman Prakash**
+
+Designed, built, and shipped solo for the NatWest Group Hackathon — *Talk to Data: Seamless Self-Service Intelligence*.
+
+Feedback, issues, and pull requests are welcome.
