@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-app = FastAPI(title="IntelliQuery API", version="1.0.0")
+app = FastAPI(title="NakedData API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -23,7 +23,7 @@ app.include_router(schema.router, prefix="/api")
 
 @app.get("/")
 async def root():
-    return {"status": "IntelliQuery backend running"}
+    return {"status": "NakedData backend running"}
 
 
 @app.get("/api/health")

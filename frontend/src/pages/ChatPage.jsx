@@ -22,7 +22,7 @@ function ChartRenderer({ chart }) {
 
 export default function ChatPage({ activeFile }) {
   const [messages, setMessages] = useState([
-    { role: "assistant", text: "Hello! I'm IntelliQuery. Ask me anything about your dataset.", chart: null }
+    { role: "assistant", text: "Hello! I'm NakedData. Ask me anything about your dataset.", chart: null }
   ]);
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef();

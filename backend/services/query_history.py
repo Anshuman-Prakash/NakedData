@@ -5,13 +5,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-MONGO_DB  = os.getenv("MONGO_DB_NAME", "intelliquery")
+MONGO_DB  = os.getenv("MONGO_DB_NAME", "nakeddata")
 
 
 def _col():
     from pymongo import MongoClient
     import certifi
-    return MongoClient(MONGO_URI, tlsCAFile=certifi.where())[MONGO_DB]["intelliquery_query_history"]
+    return MongoClient(MONGO_URI, tlsCAFile=certifi.where())[MONGO_DB]["nakeddata_query_history"]
 
 
 async def save_query(question: str, answer: str, source: str = ""):

@@ -1,6 +1,6 @@
 from services.ollama_client import chat
 
-SYSTEM = """You are IntelliQuery, a helpful assistant. Answer the user's general question clearly and concisely."""
+SYSTEM = """You are NakedData, a helpful assistant. Answer the user's general question clearly and concisely."""
 
 
 async def direct_llm_answer(state: dict, config=None) -> dict:

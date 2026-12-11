@@ -65,7 +65,7 @@ async def upload_files(files: List[UploadFile] = File(...)):
 async def connect_mongo(payload: dict):
     uri = payload.get("uri")
     collection = payload.get("collection")
-    db_name = payload.get("db", "intelliquery")
+    db_name = payload.get("db", "nakeddata")
     if not uri or not collection:
         raise HTTPException(400, "uri and collection required")
     try:

@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 MONGO_URI    = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-MONGO_DB     = os.getenv("MONGO_DB_NAME", "intelliquery")
+MONGO_DB     = os.getenv("MONGO_DB_NAME", "nakeddata")
 EMBED_MODEL  = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 
 _embed_model = None
@@ -63,7 +63,7 @@ def _build_chunks(filename: str, df: pd.DataFrame, schema: Dict) -> List[Dict]:
 
 
 async def store_embeddings(filename: str, df: pd.DataFrame, schema: Dict):
-    col = _get_collection("intelliquery_embeddings")
+    col = _get_collection("nakeddata_embeddings")
     model = _get_model()
     chunks = _build_chunks(filename, df, schema)
 
@@ -86,7 +86,7 @@ async def store_embeddings(filename: str, df: pd.DataFrame, schema: Dict):
 async def similarity_search(query: str, filename: str = None, top_k: int = 5) -> List[str]:
     model = _get_model()
     q_emb = model.encode(query).tolist()
-    col = _get_collection("intelliquery_embeddings")
+    col = _get_collection("nakeddata_embeddings")
 
     filt = {}
     if filename:

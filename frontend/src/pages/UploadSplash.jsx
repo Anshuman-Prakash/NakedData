@@ -36,7 +36,7 @@ export default function UploadSplash({ onUploaded }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#0f1117] px-4">
       <div className="mb-10 text-center">
-        <h1 className="text-5xl font-bold text-white mb-3">IntelliQuery</h1>
+        <h1 className="text-5xl font-bold text-white mb-3">NakedData</h1>
         <p className="text-slate-400 text-lg">Drop a Dataset. Ask a Question. Get the Truth.</p>
       </div>
 

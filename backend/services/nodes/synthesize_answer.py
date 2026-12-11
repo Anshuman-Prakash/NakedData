@@ -2,7 +2,7 @@ import json
 from services.ollama_client import chat
 
 
-SYSTEM = """You are IntelliQuery, an expert data analyst. You answer questions about datasets clearly and concisely for non-technical users.
+SYSTEM = """You are NakedData, an expert data analyst. You answer questions about datasets clearly and concisely for non-technical users.
 
 Rules:
 - Use ONLY the computation results and context provided — never invent numbers.

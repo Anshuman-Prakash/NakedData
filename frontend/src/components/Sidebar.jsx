@@ -22,7 +22,7 @@ export default function Sidebar({ sessionFiles, activeFile, setActiveFile, setSe
   return (
     <aside className="w-64 bg-slate-950 border-r border-slate-800 flex flex-col p-4 gap-2">
       <div className="mb-4">
-        <h1 className="text-white font-bold text-lg">IntelliQuery</h1>
+        <h1 className="text-white font-bold text-lg">NakedData</h1>
         <p className="text-slate-500 text-xs">Local · Private · Fast</p>
       </div>
 

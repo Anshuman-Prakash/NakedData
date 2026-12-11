@@ -30,8 +30,8 @@ NakedData accepts any structured dataset — CSV, Excel (single or multi-sheet),
 | Pillar | How NakedData delivers it |
 |--------|---------------------------|
 | **Clarity** | Ollama is prompted to write for a non-expert audience — no jargon, no raw numbers without context, bold highlights on the single most important figure |
-| **Trust** | Every answer includes a source footer: filename · row count · column used · computation applied. MongoDB stores past Q&A pairs so recurring questions get consistent, reproducible answers |
-| **Speed** | Schema detection and embedding lookup run in parallel inside the LangGraph graph. Ollama (llama3) runs locally — no network round-trips to a cloud LLM |
+| **Trust** | Every answer includes a source footer: filename · row count · column used · computation applied. Every question and answer is logged to MongoDB and can be reviewed on the History page |
+| **Speed** | pandas does all the arithmetic, so the LLM only has to write a short explanation. Ollama (llama3) runs locally — no network round-trips to a cloud LLM |
 
 ---
 
@@ -43,7 +43,7 @@ NakedData accepts any structured dataset — CSV, Excel (single or multi-sheet),
 
 - **Flexible multi-dataset support.** Upload one or multiple datasets at startup. Automatically detects column roles for each dataset — no hardcoding required.
 
-- **MongoDB-backed embeddings & memory.** Stores dataset embeddings using MongoDB Atlas Vector Search (or local MongoDB). Previously asked queries are cached for faster and more consistent follow-ups.
+- **MongoDB-backed embeddings & memory.** Stores dataset embeddings in MongoDB (Atlas free tier or a local instance) and ranks them against each question by cosine similarity. Every question and answer is logged for the History page.
 
 - **Smart visualization engine.** Charts are generated only when they add value. Simple queries return clean textual responses without unnecessary visuals.
 
@@ -56,16 +56,16 @@ When no dataset is loaded the app renders a full-screen drop zone before the cha
 - Switch datasets mid-session from the sidebar without losing chat history
 
 ### Generic Schema Detection (Zero Hardcoding)
-`schema_detector.py` inspects column names and dtypes using regex pattern banks for roles like `revenue`, `date`, `region`, `category`, `product`, `quantity`, and `cost`. The detected schema is stored per-session in MongoDB so subsequent questions about the same file skip re-detection. Works identically for an Adidas sales file, a hospital admissions CSV, or a MongoDB collection of IoT sensor readings.
+`schema_detector.py` inspects column names and dtypes using regex pattern banks for roles like `revenue`, `date`, `region`, `category`, `product`, `quantity`, and `cost`. The detected schema is kept in memory alongside the uploaded file, so later questions about the same file skip re-detection. Works identically for an Adidas sales file, a hospital admissions CSV, or a MongoDB collection of IoT sensor readings.
 
 ### MongoDB Embedding Store
 When a file is uploaded:
 1. The dataset is chunked into summary-level documents (per-column statistics, unique value lists, top-N breakdowns).
 2. Each chunk is embedded via a sentence-transformer model running locally.
 3. Embeddings and metadata are written to a MongoDB collection (`nakeddata_embeddings`).
-4. Past user queries and their verified answers are stored in a second collection (`nakeddata_query_history`).
+4. Every question and its answer is stored in a second collection (`nakeddata_query_history`), which backs the History page.
 
-At query time, the LangGraph retrieval node performs a vector similarity search to pull the most relevant context chunks before the LLM sees anything.
+At query time, the `retrieve_embeddings` node loads that file's chunks from MongoDB, ranks them by cosine similarity to the question (scikit-learn), and passes the top five to the LLM.
 
 ### LangGraph Agentic Pipeline
 The backend replaces the single `analyze → generate` call with a directed graph:
@@ -78,7 +78,7 @@ classify_intent
       └─── is_general ──────────────────────────────────────────────────────────────────► direct_llm_answer
 ```
 
-Each node is a pure Python function. LangGraph handles state threading, so any node can read what any earlier node produced. The `run_pandas_ops` node can chain multiple operations (groupby, rolling average, percentage share, rank, correlation) based on what the question requires — it is not limited to a single aggregation strategy.
+Each node is a plain Python function. LangGraph handles state threading, so any node can read what any earlier node produced. The `run_pandas_ops` node can run several operations for one question (for example a ranking and a percentage share) — it is not limited to a single aggregation.
 
 ### Ollama LLM Integration
 The `synthesize_answer` and `direct_llm_answer` nodes call Ollama via its REST API (`http://localhost:11434`). Model is configurable via `.env`. Default is `llama3`. The system prompt instructs the model to:
@@ -88,24 +88,28 @@ The `synthesize_answer` and `direct_llm_answer` nodes call Ollama via its REST A
 - Cite the source column and file at the end of every data answer
 
 ### Pandas Computation Engine
-`analysis.py` exposes a library of named operations the LangGraph node can compose:
-- Grouped aggregations (sum, mean, count, median)
-- Time-series resampling (monthly, quarterly, yearly)
-- Percentage share / contribution analysis
-- Top-N / Bottom-N ranking
-- Period-over-period delta (WoW, MoM, YoY)
-- Correlation between numeric columns
-- Outlier detection (IQR-based)
-- Decomposition (breakdown of a total into its constituent parts)
+`services/nodes/run_pandas_ops.py` matches keywords in the question to these operations:
 
-The intent parser maps natural language phrases to one or more of these operations. Complex questions ("Why did sales drop last month and which category was most affected?") trigger multiple chained operations.
+| Operation | Triggered by words like |
+|-----------|-------------------------|
+| Top-N / bottom-N ranking | "top 5", "bottom 3", "best", "worst", "highest", "lowest", "rank" |
+| Time series (weekly, monthly, quarterly, yearly) | "trend", "monthly", "over time" |
+| Percentage share | "percentage", "share", "contribution", "breakdown" |
+| Average (overall or per category) | "average", "mean", "avg" |
+| Total | "total", "sum" |
+| Count (overall or per category) | "how many", "count" |
+| Correlation between numeric columns | "correlation" |
+| Outliers (IQR method) | "outlier", "anomaly", "spike", "unusual" |
+| Latest month vs previous month | "growth", "change", "increase", "decrease", "MoM" |
+
+If no keyword matches, it falls back to summary statistics (`describe()`) for the relevant numeric column. A question can match several rows, and every operation that matches is run.
 
 ### Conditional Chart Rendering
 The `decide_chart` node evaluates whether the answer warrants a visual:
-- **Render a chart** when: the answer involves a ranked list, a time trend, or a share/breakdown
-- **Skip the chart** when: the answer is a single scalar, a comparison of two numbers, or a general explanation
-
-Chart type (bar, line, pie) is also decided by this node, not hardcoded by the intent parser.
+- **Line chart** for a time series
+- **Bar chart** for a ranking, or an average or count per category
+- **Pie chart** for a percentage share
+- **No chart** for a single number (total, overall average, count), a month-over-month change, a correlation, an outlier list, or a general question
 
 ---
 
@@ -171,8 +175,11 @@ nakeddata/
 │   ├── main.py                  # FastAPI app, CORS, router registration
 │   ├── requirements.txt
 │   ├── .env.example
+│   ├── test_api.py              # Manual script to check the Gemini API (not used by the app)
 │   ├── data/
-│   │   └── uploads/             # Uploaded files land here
+│   │   ├── sales_data.csv       # Sample datasets
+│   │   ├── Adidas US Sales Datasets.csv
+│   │   └── uploads/             # Uploaded files land here (git-ignored)
 │   ├── routes/
 │   │   ├── ask.py               # POST /api/ask — triggers LangGraph
 │   │   ├── upload.py            # POST /api/upload, /api/connect-mongo
@@ -189,8 +196,11 @@ nakeddata/
 │   │   │   └── direct_llm_answer.py
 │   │   ├── schema_detector.py   # Generic column role detection
 │   │   ├── embedding_store.py   # MongoDB vector upsert + similarity search
-│   │   ├── query_history.py     # MongoDB query cache read/write
-│   │   └── ollama_client.py     # Ollama REST wrapper
+│   │   ├── query_history.py     # MongoDB query history read/write
+│   │   ├── ollama_client.py     # Ollama REST wrapper
+│   │   ├── analysis.py          # Earlier pipeline, not used by the graph
+│   │   ├── query_parser.py      # Earlier pipeline, not used by the graph
+│   │   └── gemini_service.py    # Earlier Gemini integration, not used by the graph
 │   └── utils/
 │       └── helpers.py           # Number formatting, delta calculation
 │
@@ -208,10 +218,17 @@ nakeddata/
         ├── components/
         │   ├── InputBar.jsx
         │   ├── Sidebar.jsx
+        │   ├── messages/
+        │   │   ├── AIMessage.jsx
+        │   │   ├── UserMessage.jsx
+        │   │   └── TypingIndicator.jsx
         │   └── charts/
         │       ├── BarViz.jsx
         │       ├── LineViz.jsx
         │       └── PieViz.jsx
+        ├── data/                # Static schema and sample data for the UI
+        ├── utils/
+        │   └── helpers.jsx
         └── api/
             └── client.js        # fetch wrappers for all backend endpoints
 ```
@@ -292,11 +309,11 @@ Multiple files can be uploaded in a single session. The schema inspector shows a
 
 ## Example Questions That Showcase the Pipeline
 
-- *"Which product category drove the biggest revenue decline last quarter?"* — triggers decomposition + period delta + Ollama narrative
-- *"Show me the monthly trend for units sold in the North region"* — triggers time-series aggregation + line chart
-- *"What percentage of total orders came from repeat customers?"* — triggers share computation, returns text only (no chart needed)
-- *"Compare Region A and Region B across all numeric columns"* — triggers parallel grouped aggregations + bar chart
-- *"Why did customer complaints spike in March?"* — triggers anomaly detection + embedding retrieval for context
+- *"What are the top 5 products by total sales?"* — ranking + total, with a bar chart
+- *"Show me the monthly trend for units sold"* — monthly time series, with a line chart
+- *"What is the percentage share of revenue by region?"* — share computation, with a pie chart
+- *"What is the average operating profit?"* — single number, text only (no chart needed)
+- *"Are there any unusual spikes in sales?"* — IQR outlier check plus embedding context
 
 ---
 
@@ -333,10 +350,10 @@ The challenge brief asks for free-tier AI. Ollama runs open-weight models (Llama
 A single prompt that receives both the full dataset context and the user question tends to produce verbose, unfocused answers. Breaking the pipeline into nodes means each step does one thing well: schema resolution does not guess about intent, pandas computation does not hallucinate numbers, and the LLM only synthesises — it never does arithmetic.
 
 **Why MongoDB for embeddings?**
-MongoDB Atlas Vector Search (and its local equivalent via `$vectorSearch`) is accessible on the free tier and integrates naturally with the document store already needed for query history. Keeping embeddings and history in the same database simplifies the stack.
+MongoDB is already needed for query history, and the Atlas free tier is enough for this project. Keeping embeddings and history in one database simplifies the stack. Each uploaded file produces only a few dozen summary chunks, so ranking them with cosine similarity in Python is fast enough and needs no vector index. Atlas Vector Search would be the next step for much larger datasets.
 
 **Why conditional charts?**
-Rendering a bar chart for a question like "what is the average order value?" adds no information. The `decide_chart` node applies a simple rule: if the answer contains a ranked or time-ordered list of three or more items, a chart is produced. Otherwise the answer is text only. This makes the UI feel like an analyst rather than a dashboard.
+Rendering a bar chart for a question like "what is the average order value?" adds no information. The `decide_chart` node applies a simple rule: a chart is produced only when the computation returned a list (a ranking, a time series, a per-category breakdown or a share). Otherwise the answer is text only. This makes the UI feel like an analyst rather than a dashboard.
 
 ---
 
@@ -344,10 +361,10 @@ Rendering a bar chart for a question like "what is the average order value?" add
 
 | Use Case | NakedData Behaviour |
 |----------|---------------------|
-| **Understand what changed** | `run_pandas_ops` computes period-over-period deltas; `retrieve_embeddings` pulls prior period context; Ollama names the top contributing dimension |
-| **Compare** | Parallel grouped aggregations across dimensions; consistent metric definitions enforced by schema detection; ambiguous time references resolved by date column parsing |
-| **Breakdown / Decomposition** | Contribution analysis node decomposes a total into its parts, sorted by share; returns both a table and an Ollama-written narrative |
-| **Summarise** | `retrieve_embeddings` pulls the full-context summary chunk stored at upload time; Ollama writes a concise leadership-ready update |
+| **Understand what changed** | `run_pandas_ops` compares the latest month with the previous one; `retrieve_embeddings` adds dataset context; Ollama explains the change |
+| **Compare** | Grouped averages, totals, counts and rankings across a category column; schema detection decides which columns are metrics and which are categories |
+| **Breakdown / Decomposition** | Percentage share of a total by category, shown as a pie chart with an Ollama-written explanation |
+| **Summarise** | `retrieve_embeddings` pulls the summary chunks stored at upload time; Ollama writes a short summary |
 
 ---
 
