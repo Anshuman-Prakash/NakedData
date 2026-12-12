@@ -1,35 +1,100 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { getHistory } from "../api/client";
-import { Clock, MessageSquare } from "lucide-react";
+import AnswerText from "../components/AnswerText";
+import { timeAgo } from "../lib/format";
+import { errorMessage } from "../lib/errors";
+import { PageHeader, LoadingState, ErrorState, EmptyState } from "../components/PageState";
+
+const plain = (text) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\s+/g, " ");
 
 export default function HistoryPage() {
-  const [history, setHistory] = useState([]);
+  const [state, setState] = useState({ status: "loading", items: [], error: "" });
+  const [open, setOpen] = useState(null);
 
-  useEffect(() => {
-    getHistory().then(r => setHistory(r.data)).catch(() => {});
+  const load = useCallback(() => {
+    setState({ status: "loading", items: [], error: "" });
+    getHistory()
+      .then((res) => setState({ status: "ready", items: res.data, error: "" }))
+      .catch((e) => setState({ status: "error", items: [], error: errorMessage(e, "Could not load history.") }));
   }, []);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-        <Clock size={24} className="text-indigo-400" /> Query History
-      </h2>
-      {history.length === 0 && (
-        <p className="text-slate-500 text-center mt-20">No past queries yet.</p>
-      )}
-      <div className="space-y-4">
-        {history.map((item, i) => (
-          <div key={i} className="bg-slate-900 border border-slate-700 rounded-xl p-4">
-            <div className="flex items-start gap-3 mb-2">
-              <MessageSquare size={16} className="text-indigo-400 mt-1 flex-shrink-0" />
-              <p className="text-white font-medium">{item.question}</p>
-            </div>
-            <p className="text-slate-400 text-sm ml-7 leading-relaxed"
-              dangerouslySetInnerHTML={{ __html: item.answer.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br/>") }} />
-            {item.source && <p className="text-xs text-slate-600 mt-2 ml-7">📎 {item.source}</p>}
-            <p className="text-xs text-slate-700 mt-1 ml-7">{item.timestamp}</p>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl px-6 py-8">
+        <PageHeader
+          title="History"
+          description="The last 50 questions asked on this deployment, newest first. Select a row to read the full answer."
+        />
+        {state.status === "loading" && <LoadingState label="Loading history" />}
+        {state.status === "error" && <ErrorState message={state.error} onRetry={load} />}
+        {state.status === "ready" && state.items.length === 0 && (
+          <EmptyState>No questions yet. Answers you get on the Ask page are saved here.</EmptyState>
+        )}
+
+        {state.items.length > 0 && (
+          <div className="overflow-hidden rounded-md border border-line bg-panel">
+            <table className="w-full table-fixed text-left text-[13px]">
+              <thead className="bg-side">
+                <tr className="border-b border-line text-[12px] text-muted">
+                  <th className="w-8 px-2 py-2" />
+                  <th className="w-[34%] px-3 py-2 font-medium">Question</th>
+                  <th className="px-3 py-2 font-medium">Answer</th>
+                  <th className="hidden w-[22%] px-3 py-2 font-medium lg:table-cell">Source</th>
+                  <th className="w-24 px-3 py-2 text-right font-medium">Asked</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.items.map((item, i) => {
+                  const expanded = open === i;
+                  return (
+                    <React.Fragment key={`${item.timestamp}-${i}`}>
+                      <tr
+                        tabIndex={0}
+                        aria-expanded={expanded}
+                        onClick={() => setOpen(expanded ? null : i)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setOpen(expanded ? null : i);
+                          }
+                        }}
+                        className={`cursor-pointer border-b border-line align-top last:border-b-0 hover:bg-paper ${expanded ? "bg-paper" : ""}`}
+                      >
+                        <td className="px-2 py-2.5 text-faint">
+                          <ChevronRight size={14} className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-ink">{item.question}</td>
+                        <td className="px-3 py-2.5 text-muted">
+                          <span className="line-clamp-2">{plain(item.answer)}</span>
+                        </td>
+                        <td className="hidden truncate px-3 py-2.5 text-faint lg:table-cell" title={item.source}>
+                          {item.source}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-faint">
+                          {timeAgo(item.timestamp)}
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr className="border-b border-line bg-paper">
+                          <td />
+                          <td colSpan={4} className="px-3 pb-5 pt-1">
+                            <AnswerText text={item.answer} />
+                            {item.source && <p className="mt-3 text-[12px] text-faint">Source · {item.source}</p>}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

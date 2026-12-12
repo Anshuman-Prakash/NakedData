@@ -212,30 +212,33 @@ nakeddata/
 └── frontend/
     ├── index.html
     ├── package.json             # React 18, Recharts, Lucide, Tailwind
+    ├── tailwind.config.js       # Colour and font tokens
     ├── vite.config.js
     └── src/
-        ├── App.jsx              # Root layout, routing, session state
+        ├── App.jsx              # Layout, routing, restores loaded files after a refresh
+        ├── index.css            # Design tokens applied: base styles, buttons, inputs
         ├── pages/
-        │   ├── UploadSplash.jsx # First-load dataset picker
-        │   ├── ChatPage.jsx     # Conversation view
-        │   ├── DatasetPage.jsx  # Schema inspector
-        │   └── HistoryPage.jsx  # Past query browser
+        │   ├── UploadSplash.jsx # Upload or MongoDB connect, shown when nothing is loaded
+        │   ├── ChatPage.jsx     # Question and answer thread with suggested questions
+        │   ├── DatasetPage.jsx  # How each column was read (metric, label, date)
+        │   └── HistoryPage.jsx  # Past questions, expandable rows
         ├── components/
-        │   ├── InputBar.jsx
-        │   ├── Sidebar.jsx
-        │   ├── messages/
-        │   │   ├── AIMessage.jsx
-        │   │   ├── UserMessage.jsx
-        │   │   └── TypingIndicator.jsx
+        │   ├── Sidebar.jsx      # Navigation and dataset list (add / remove files)
+        │   ├── InputBar.jsx     # Auto-growing question box
+        │   ├── AnswerText.jsx   # Renders the LLM's light markdown without raw HTML
+        │   ├── ConnectingScreen.jsx
+        │   ├── PageState.jsx    # Shared loading, error and empty states
         │   └── charts/
-        │       ├── BarViz.jsx
-        │       ├── LineViz.jsx
-        │       └── PieViz.jsx
-        ├── data/                # Static schema and sample data for the UI
-        ├── utils/
-        │   └── helpers.jsx
+        │       ├── ChartView.jsx
+        │       ├── BarViz.jsx   # Horizontal bars, also used for percentage shares
+        │       └── LineViz.jsx
+        ├── lib/
+        │   ├── format.js        # Number and period formatting
+        │   ├── suggestions.js   # Example questions built from the file's columns
+        │   ├── errors.js        # API errors to one readable sentence
+        │   └── chartTheme.js
         └── api/
-            └── client.js        # fetch wrappers for all backend endpoints
+            └── client.js        # Axios wrappers for the backend endpoints
 ```
 
 ---

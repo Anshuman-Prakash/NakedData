@@ -1,51 +1,54 @@
-import React, { useState } from "react";
-import { Send } from "lucide-react";
+import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp } from "lucide-react";
 
-const SUGGESTIONS = [
-  "What are the top 5 products by revenue?",
-  "Show monthly sales trend",
-  "Which region has the highest average order value?",
-  "What percentage of sales came from each category?",
-  "Are there any outliers in the data?",
-];
+const MAX_HEIGHT = 160;
 
-export default function InputBar({ onSend, disabled }) {
+const InputBar = forwardRef(function InputBar({ onSend, busy, placeholder }, ref) {
   const [value, setValue] = useState("");
+  const areaRef = useRef(null);
+
+  useImperativeHandle(ref, () => ({ focus: () => areaRef.current?.focus() }));
+
+  useLayoutEffect(() => {
+    const el = areaRef.current;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+  }, [value]);
 
   const send = () => {
-    if (!value.trim() || disabled) return;
-    onSend(value.trim());
+    const question = value.trim();
+    if (!question || busy) return;
+    onSend(question);
     setValue("");
   };
 
   return (
-    <div className="max-w-3xl mx-auto w-full">
-      <div className="flex flex-wrap gap-2 mb-3">
-        {SUGGESTIONS.map((s, i) => (
-          <button key={i} onClick={() => { setValue(s); }}
-            className="text-xs px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-full transition-colors">
-            {s}
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-3 items-end">
+    <div>
+      <div className="flex items-end gap-2 rounded-lg border border-line-strong bg-panel p-1.5 pl-3 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
         <textarea
-          className="flex-1 bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white placeholder-slate-500 resize-none focus:outline-none focus:border-indigo-500 text-sm leading-relaxed"
-          rows={2}
-          placeholder="Ask anything about your dataset…"
+          ref={areaRef}
+          rows={1}
           value={value}
-          onChange={e => setValue(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          aria-label="Question"
+          className="flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-ink placeholder:text-faint focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
         />
-        <button
-          onClick={send}
-          disabled={disabled || !value.trim()}
-          className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white p-3 rounded-xl transition-colors"
-        >
-          <Send size={18} />
+        <button type="button" onClick={send} disabled={busy || !value.trim()} className="btn-primary h-8">
+          Ask <ArrowUp size={14} strokeWidth={2.25} />
         </button>
       </div>
+      <p className="mt-1.5 hidden text-[12px] text-faint sm:block">
+        Enter to ask, Shift+Enter for a new line, / to jump here.
+      </p>
     </div>
   );
-}
+});
+
+export default InputBar;

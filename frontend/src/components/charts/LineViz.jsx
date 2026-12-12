@@ -1,19 +1,35 @@
 import React from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { CHART, TOOLTIP_PROPS, AXIS_TICK } from "../../lib/chartTheme";
+import { formatCompact, formatNumber, periodFormatter } from "../../lib/format";
 
 export default function LineViz({ chart }) {
+  const formatPeriod = periodFormatter(chart.data.map((d) => d[chart.x]));
+
   return (
-    <div>
-      <p className="text-slate-400 text-xs mb-3">{chart.title}</p>
-      <ResponsiveContainer width="100%" height={240}>
-        <LineChart data={chart.data} margin={{ top: 4, right: 8, left: 0, bottom: 40 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-          <XAxis dataKey={chart.x} tick={{ fill: "#94a3b8", fontSize: 11 }} angle={-30} textAnchor="end" interval={0} />
-          <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} />
-          <Tooltip contentStyle={{ background: "#1e293b", border: "1px solid #334155", borderRadius: 8, color: "#e2e8f0" }} />
-          <Line type="monotone" dataKey={chart.y} stroke="#6366f1" strokeWidth={2} dot={{ fill: "#6366f1", r: 3 }} />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <ResponsiveContainer width="100%" height={260}>
+      <LineChart data={chart.data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+        <CartesianGrid vertical={false} stroke={CHART.grid} />
+        <XAxis
+          dataKey={chart.x}
+          tick={AXIS_TICK}
+          tickFormatter={formatPeriod}
+          axisLine={{ stroke: CHART.grid }}
+          tickLine={false}
+          minTickGap={24}
+        />
+        <YAxis tick={AXIS_TICK} tickFormatter={formatCompact} axisLine={false} tickLine={false} width={48} />
+        <Tooltip {...TOOLTIP_PROPS} labelFormatter={formatPeriod} formatter={(v) => [formatNumber(v), chart.y]} />
+        <Line
+          type="monotone"
+          dataKey={chart.y}
+          stroke={CHART.accent}
+          strokeWidth={2}
+          dot={false}
+          activeDot={{ r: 4, fill: CHART.accent, stroke: "#fff", strokeWidth: 2 }}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ResponsiveContainer>
   );
 }

@@ -1,71 +1,109 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getSchema } from "../api/client";
-import { Database, Tag } from "lucide-react";
+import { displayName } from "../lib/format";
+import { errorMessage } from "../lib/errors";
+import { PageHeader, LoadingState, ErrorState, EmptyState } from "../components/PageState";
 
-const ROLE_COLORS = {
-  revenue: "bg-green-900 text-green-300",
-  cost: "bg-red-900 text-red-300",
-  profit: "bg-emerald-900 text-emerald-300",
-  quantity: "bg-blue-900 text-blue-300",
-  date: "bg-yellow-900 text-yellow-300",
-  region: "bg-purple-900 text-purple-300",
-  category: "bg-pink-900 text-pink-300",
-  product: "bg-orange-900 text-orange-300",
-  customer: "bg-cyan-900 text-cyan-300",
-  numeric: "bg-indigo-900 text-indigo-300",
-  other: "bg-slate-800 text-slate-400",
-};
+const METRIC_ROLES = new Set(["revenue", "cost", "profit", "quantity", "rating", "numeric"]);
+const LABEL_ROLES = new Set(["region", "category", "product", "customer", "status", "label"]);
+
+function roleKind(role) {
+  if (METRIC_ROLES.has(role)) return { name: "Metric", dot: "bg-accent" };
+  if (role === "date") return { name: "Date", dot: "bg-amber-text" };
+  if (LABEL_ROLES.has(role)) return { name: "Label", dot: "bg-muted" };
+  if (role === "id") return { name: "Identifier", dot: "bg-line-strong" };
+  return { name: "Other", dot: "bg-line-strong" };
+}
 
 export default function DatasetPage() {
-  const [schema, setSchema] = useState({});
+  const [state, setState] = useState({ status: "loading", data: null, error: "" });
 
-  useEffect(() => {
-    getSchema().then(r => setSchema(r.data)).catch(() => {});
+  const load = useCallback(() => {
+    setState({ status: "loading", data: null, error: "" });
+    getSchema()
+      .then((res) => setState({ status: "ready", data: res.data, error: "" }))
+      .catch((e) => setState({ status: "error", data: null, error: errorMessage(e, "Could not load the columns.") }));
   }, []);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const entries = state.data ? Object.entries(state.data) : [];
+
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-        <Database size={24} className="text-indigo-400" /> Schema Inspector
-      </h2>
-      {Object.entries(schema).map(([fname, info]) => (
-        <div key={fname} className="mb-8 bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-700 flex items-center justify-between">
-            <h3 className="text-white font-semibold">{fname}</h3>
-            <span className="text-slate-400 text-sm">{info.rows} rows · {info.columns.length} columns</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-800">
-                  {["Column", "Role", "Type", "Unique", "Nulls", "Samples"].map(h => (
-                    <th key={h} className="text-left px-4 py-2 text-slate-500 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(info.schema.columns || {}).map(([col, meta]) => (
-                  <tr key={col} className="border-b border-slate-800/50 hover:bg-slate-800/30">
-                    <td className="px-4 py-2 text-white font-mono">{col}</td>
-                    <td className="px-4 py-2">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${ROLE_COLORS[meta.role] || ROLE_COLORS.other}`}>
-                        {meta.role}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2 text-slate-400 font-mono text-xs">{meta.dtype}</td>
-                    <td className="px-4 py-2 text-slate-300">{meta.n_unique}</td>
-                    <td className="px-4 py-2 text-slate-300">{meta.null_count}</td>
-                    <td className="px-4 py-2 text-slate-400 text-xs">{meta.sample_values?.slice(0, 3).join(", ")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl px-6 py-8">
+        <PageHeader
+          title="Columns"
+          description="How each column was read. Metrics can be summed, averaged and ranked; labels are used to group them; dates drive trends."
+        />
+        {state.status === "loading" && <LoadingState label="Loading columns" />}
+        {state.status === "error" && <ErrorState message={state.error} onRetry={load} />}
+        {state.status === "ready" && entries.length === 0 && (
+          <EmptyState>No files are loaded. The server may have restarted; upload the file again.</EmptyState>
+        )}
+        <div className="space-y-10">
+          {entries.map(([filename, info]) => (
+            <ColumnTable key={filename} filename={filename} info={info} />
+          ))}
         </div>
-      ))}
-      {Object.keys(schema).length === 0 && (
-        <p className="text-slate-500 text-center mt-20">No datasets loaded yet.</p>
-      )}
+      </div>
     </div>
+  );
+}
+
+function ColumnTable({ filename, info }) {
+  const columns = Object.entries(info.schema.columns || {});
+  return (
+    <section>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-semibold text-ink">{displayName(filename)}</h2>
+        <span className="text-[12px] tabular-nums text-faint">
+          {info.rows.toLocaleString()} rows · {columns.length} columns
+        </span>
+      </div>
+      <div className="overflow-x-auto rounded-md border border-line bg-panel">
+        <table className="w-full text-left text-[13px]">
+          <thead className="sticky top-0 bg-side">
+            <tr className="border-b border-line text-[12px] text-muted">
+              <th className="px-4 py-2 font-medium">Column</th>
+              <th className="px-4 py-2 font-medium">Read as</th>
+              <th className="px-4 py-2 font-medium">Type</th>
+              <th className="px-4 py-2 text-right font-medium">Distinct</th>
+              <th className="px-4 py-2 text-right font-medium">Missing</th>
+              <th className="px-4 py-2 font-medium">Examples</th>
+            </tr>
+          </thead>
+          <tbody>
+            {columns.map(([name, meta]) => {
+              const kind = roleKind(meta.role);
+              return (
+                <tr key={name} className="border-b border-line last:border-b-0 hover:bg-paper">
+                  <td className="whitespace-nowrap px-4 py-2 font-medium text-ink">{name}</td>
+                  <td className="whitespace-nowrap px-4 py-2">
+                    <span className="inline-flex items-center gap-1.5 text-ink">
+                      <span className={`h-1.5 w-1.5 rounded-full ${kind.dot}`} />
+                      {kind.name}
+                    </span>
+                    {!["numeric", "label", "date", "id", "other"].includes(meta.role) && (
+                      <span className="ml-1.5 text-faint">{meta.role}</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2 font-mono text-[12px] text-muted">{meta.dtype}</td>
+                  <td className="px-4 py-2 text-right text-muted">{meta.n_unique.toLocaleString()}</td>
+                  <td className={`px-4 py-2 text-right ${meta.null_count > 0 ? "text-amber-text" : "text-faint"}`}>
+                    {meta.null_count.toLocaleString()}
+                  </td>
+                  <td className="max-w-[280px] truncate px-4 py-2 text-muted" title={meta.sample_values?.join(", ")}>
+                    {meta.sample_values?.slice(0, 3).join(", ")}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
