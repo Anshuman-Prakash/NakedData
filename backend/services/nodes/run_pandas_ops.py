@@ -3,6 +3,7 @@ import numpy as np
 import re
 from utils.helpers import format_number, compute_delta
 from services.column_match import match_column, default_numeric, default_category
+from services.date_parse import parse_dates
 
 
 def _pick_date(df: pd.DataFrame, schema: dict) -> str | None:
@@ -25,12 +26,8 @@ async def run_pandas_ops(state: dict, config=None) -> dict:
         cat_col   = named_cat or default_category(schema)
         date_col  = _pick_date(df, schema)
 
-        # --- Parse date column if present ---
         if date_col and date_col in df.columns:
-            try:
-                df[date_col] = pd.to_datetime(df[date_col], infer_datetime_format=True, errors="coerce")
-            except Exception:
-                pass
+            df[date_col] = parse_dates(df[date_col])
 
         ops_run = []
 

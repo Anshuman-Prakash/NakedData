@@ -1,6 +1,7 @@
 import re
 import pandas as pd
 from typing import Dict, Any
+from services.date_parse import parse_dates
 
 
 def _word(w: str) -> str:
@@ -19,13 +20,17 @@ ROLE_PATTERNS: Dict[str, list] = {
     "category":  [r"categor", r"type", r"segment", r"class", r"group", r"tier"],
     "product":   [r"product", r"item", r"sku", _word("good"), r"service", r"model"],
     "customer":  [r"customer", r"client", r"user", r"account", r"buyer", r"member"],
-    "id":        [r"^id$", r"_id$", r"^key$"],
+    # Postal codes and phone numbers are stored as numbers but are identifiers:
+    # summing or averaging them is meaningless.
+    "id":        [r"^id$", r"_id$", r"^key$", r"postal", r"zip", r"pincode", _word("pin"),
+                  r"phone", r"mobile", _word("code")],
     "rating":    [r"rating", r"score", r"review", r"rank", _word("star")],
     "status":    [r"status", r"state", r"flag", r"active", r"enabled"],
 }
 
 
 NUMERIC_ROLES = ("revenue", "cost", "quantity", "profit", "numeric", "rating")
+MIN_PARSED_DATE_SHARE = 0.8
 
 
 def _match_role(col: str) -> str:
@@ -61,13 +66,10 @@ def detect_schema(df: pd.DataFrame) -> Dict[str, Any]:
                 # labels a user may group by when they name them.
                 role = "label"
 
-        # Try to parse date columns
-        if role == "date" and not pd.api.types.is_datetime64_any_dtype(df[col]):
-            try:
-                pd.to_datetime(df[col], infer_datetime_format=True)
-                role = "date"
-            except Exception:
-                pass
+        # A column named like a date ("Delivery Time" holding "2 days") is only
+        # a date if most of its values actually parse as one.
+        if role == "date" and parse_dates(df[col]).notna().mean() < MIN_PARSED_DATE_SHARE:
+            role = "label"
 
         n_unique = int(df[col].nunique())
         sample_values = df[col].dropna().unique()[:5].tolist()
