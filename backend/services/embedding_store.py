@@ -23,8 +23,15 @@ def _get_model():
     return _embed_model
 
 
+# fastembed's default batch of 256 makes ONNX Runtime reserve ~300 MB of working
+# memory, which got the service killed on Render's 512 MB free tier. A file
+# yields only a few dozen chunks, so batches of 4 cost no noticeable time and
+# keep the model under ~120 MB.
+EMBED_BATCH_SIZE = 4
+
+
 def _embed(texts: List[str]) -> List[List[float]]:
-    return [vec.tolist() for vec in _get_model().embed(texts)]
+    return [vec.tolist() for vec in _get_model().embed(texts, batch_size=EMBED_BATCH_SIZE)]
 
 
 def _get_collection(name: str):
