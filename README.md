@@ -61,11 +61,11 @@ When no dataset is loaded the app renders a full-screen drop zone before the cha
 ### MongoDB Embedding Store
 When a file is uploaded:
 1. The dataset is chunked into summary-level documents (per-column statistics, unique value lists, top-N breakdowns).
-2. Each chunk is embedded via a sentence-transformer model running locally.
+2. Each chunk is embedded locally with `all-MiniLM-L6-v2` via fastembed (ONNX Runtime, no PyTorch).
 3. Embeddings and metadata are written to a MongoDB collection (`nakeddata_embeddings`).
 4. Every question and its answer is stored in a second collection (`nakeddata_query_history`), which backs the History page.
 
-At query time, the `retrieve_embeddings` node loads that file's chunks from MongoDB, ranks them by cosine similarity to the question (scikit-learn), and passes the top five to the LLM.
+At query time, the `retrieve_embeddings` node loads that file's chunks from MongoDB, ranks them by cosine similarity to the question (numpy), and passes the top five to the LLM.
 
 ### LangGraph Agentic Pipeline
 The backend replaces the single `analyze → generate` call with a directed graph:
@@ -81,7 +81,11 @@ classify_intent
 Each node is a plain Python function. LangGraph handles state threading, so any node can read what any earlier node produced. The `run_pandas_ops` node can run several operations for one question (for example a ranking and a percentage share) — it is not limited to a single aggregation.
 
 ### Ollama LLM Integration
-The `synthesize_answer` and `direct_llm_answer` nodes call Ollama via its REST API (`http://localhost:11434`). Model is configurable via `.env`. Default is `llama3`. The system prompt instructs the model to:
+The `synthesize_answer` and `direct_llm_answer` nodes call Ollama via its REST API (`http://localhost:11434`). Model is configurable via `.env`. Default is `llama3`.
+
+When `GROQ_API_KEY` is set, the same nodes call Groq's hosted open models instead (default `openai/gpt-oss-20b`); this is what the deployed version uses, since free hosting tiers cannot run Ollama. Groq's free tier allows 8,000 tokens per minute, so long computation results are trimmed to their top 25 rows before they reach the model (charts still use the full result).
+
+The system prompt instructs the model to:
 - Answer using only the pandas computation results and retrieved embedding context
 - Bold the single most important number
 - Keep the answer to two or three sentences for data queries
@@ -195,6 +199,7 @@ nakeddata/
 │   │   │   ├── decide_chart.py
 │   │   │   └── direct_llm_answer.py
 │   │   ├── schema_detector.py   # Generic column role detection
+│   │   ├── column_match.py      # Maps words in a question to column names
 │   │   ├── embedding_store.py   # MongoDB vector upsert + similarity search
 │   │   ├── query_history.py     # MongoDB query history read/write
 │   │   ├── ollama_client.py     # Ollama REST wrapper
@@ -269,8 +274,13 @@ MONGO_DB_NAME=nakeddata
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=llama3
 
-# Embedding model (runs locally via sentence-transformers)
-EMBEDDING_MODEL=all-MiniLM-L6-v2
+# Embedding model (runs locally via fastembed / ONNX Runtime)
+EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+
+# Groq (optional). When set, answers come from Groq instead of Ollama.
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
+GROQ_REASONING_EFFORT=low
 
 # File upload limits
 MAX_UPLOAD_BYTES=20971520
@@ -332,8 +342,7 @@ pymongo==4.7.3
 motor==3.4.0
 langgraph==0.1.5
 langchain-core==0.2.5
-sentence-transformers==3.0.1
-scikit-learn==1.5.0
+fastembed==0.9.1
 ```
 
 ---
@@ -367,6 +376,17 @@ Rendering a bar chart for a question like "what is the average order value?" add
 | **Summarise** | `retrieve_embeddings` pulls the summary chunks stored at upload time; Ollama writes a short summary |
 
 ---
+
+## Deployment
+
+| Part | Host | Config |
+|------|------|--------|
+| Frontend | Vercel (root directory `frontend`) | `frontend/vercel.json` forwards `/api/*` to the backend and serves `index.html` for all other routes |
+| Backend | Render free web service (512 MB RAM) | `render.yaml` blueprint; set `GROQ_API_KEY` and `MONGO_URI` in the Render dashboard |
+| Database | MongoDB Atlas free M0 cluster | Network Access must allow `0.0.0.0/0` |
+| LLM | Groq free tier | `GROQ_API_KEY` |
+
+The free Render service sleeps after 15 minutes without traffic; the first request after that takes about a minute, and uploaded datasets (held in memory) must be uploaded again.
 
 ## Deployed Link
 

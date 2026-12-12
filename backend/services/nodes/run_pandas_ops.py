@@ -2,22 +2,7 @@ import pandas as pd
 import numpy as np
 import re
 from utils.helpers import format_number, compute_delta
-
-
-def _pick_numeric(df: pd.DataFrame, schema: dict, question: str) -> str | None:
-    q = question.lower()
-    for col in schema["numeric_columns"]:
-        if col.lower() in q:
-            return col
-    return schema["numeric_columns"][0] if schema["numeric_columns"] else None
-
-
-def _pick_category(df: pd.DataFrame, schema: dict, question: str) -> str | None:
-    q = question.lower()
-    for col in schema["categorical_columns"]:
-        if col.lower() in q:
-            return col
-    return schema["categorical_columns"][0] if schema["categorical_columns"] else None
+from services.column_match import match_column, default_numeric, default_category
 
 
 def _pick_date(df: pd.DataFrame, schema: dict) -> str | None:
@@ -32,9 +17,13 @@ async def run_pandas_ops(state: dict, config=None) -> dict:
         df = info["df"].copy()
         schema = info["schema"]
 
-        num_col  = _pick_numeric(df, schema, question)
-        cat_col  = _pick_category(df, schema, question)
-        date_col = _pick_date(df, schema)
+        num_col  = match_column(schema["numeric_columns"], question) or default_numeric(schema)
+        # Averages and counts are grouped only when the question names a column;
+        # "what is the average sales?" wants one number, not one per customer.
+        # Rankings and shares need some grouping, so they fall back to a default.
+        named_cat = match_column(schema["categorical_columns"], question, already_used=num_col)
+        cat_col   = named_cat or default_category(schema)
+        date_col  = _pick_date(df, schema)
 
         # --- Parse date column if present ---
         if date_col and date_col in df.columns:
@@ -76,10 +65,10 @@ async def run_pandas_ops(state: dict, config=None) -> dict:
 
         # AVERAGE / MEAN
         if re.search(r"\baverage|mean|avg\b", question) and num_col:
-            if cat_col:
-                grp = df.groupby(cat_col)[num_col].mean().round(2).reset_index()
+            if named_cat:
+                grp = df.groupby(named_cat)[num_col].mean().round(2).reset_index()
                 ops_run.append({"op": "grouped_mean", "data": grp.to_dict(orient="records"),
-                                "num_col": num_col, "cat_col": cat_col, "filename": fname})
+                                "num_col": num_col, "cat_col": named_cat, "filename": fname})
             else:
                 avg = round(df[num_col].mean(), 2)
                 ops_run.append({"op": "mean_scalar", "value": avg, "num_col": num_col, "filename": fname})
@@ -91,10 +80,10 @@ async def run_pandas_ops(state: dict, config=None) -> dict:
 
         # COUNT
         if re.search(r"\bhow many|count\b", question):
-            if cat_col:
-                cnt = df.groupby(cat_col).size().reset_index(name="count")
+            if named_cat:
+                cnt = df.groupby(named_cat).size().reset_index(name="count")
                 ops_run.append({"op": "count_grouped", "data": cnt.to_dict(orient="records"),
-                                "cat_col": cat_col, "filename": fname})
+                                "cat_col": named_cat, "filename": fname})
             else:
                 ops_run.append({"op": "count_scalar", "value": len(df), "filename": fname})
 
@@ -125,6 +114,8 @@ async def run_pandas_ops(state: dict, config=None) -> dict:
             desc = df[num_col].describe().round(2).to_dict()
             ops_run.append({"op": "describe", "data": desc, "num_col": num_col, "filename": fname})
 
+        for op in ops_run:
+            op["rows"] = len(df)
         results.extend(ops_run)
 
     state["pandas_results"] = results

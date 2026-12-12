@@ -18,14 +18,45 @@ MAX_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", 20971520))
 SESSION: dict = {}
 
 
+HEADER_SCAN_ROWS = 20
+
+
+def _find_header_row(raw: pd.DataFrame) -> int:
+    # Exported reports often put a title and blank lines above the table. The
+    # header is the first row that is about as wide as the widest row nearby;
+    # a title row fills only one or two cells.
+    filled = raw.head(HEADER_SCAN_ROWS).notna().sum(axis=1)
+    if filled.empty or filled.max() == 0:
+        return 0
+    return int((filled >= 0.8 * filled.max()).idxmax())
+
+
+def _clean(df: pd.DataFrame) -> pd.DataFrame:
+    # Drop columns and rows that are entirely empty, such as a blank left margin.
+    df = df.dropna(axis=1, how="all").dropna(axis=0, how="all")
+    return df.reset_index(drop=True)
+
+
+def _read_csv(path: str) -> pd.DataFrame:
+    raw = pd.read_csv(path, header=None, encoding="utf-8", on_bad_lines="skip",
+                      nrows=HEADER_SCAN_ROWS)
+    header = _find_header_row(raw)
+    return _clean(pd.read_csv(path, header=header, encoding="utf-8", on_bad_lines="skip"))
+
+
+def _read_sheet(xf: pd.ExcelFile, sheet: str) -> pd.DataFrame:
+    raw = xf.parse(sheet, header=None, nrows=HEADER_SCAN_ROWS)
+    return _clean(xf.parse(sheet, header=_find_header_row(raw)))
+
+
 def _load_file(path: str, filename: str) -> dict:
     ext = filename.rsplit(".", 1)[-1].lower()
     if ext == "csv":
-        df = pd.read_csv(path, encoding="utf-8", on_bad_lines="skip")
+        df = _read_csv(path)
         sheets = {"default": df}
     elif ext in ("xlsx", "xls"):
         xf = pd.ExcelFile(path)
-        sheets = {sh: xf.parse(sh) for sh in xf.sheet_names}
+        sheets = {sh: _read_sheet(xf, sh) for sh in xf.sheet_names}
         df = list(sheets.values())[0]
     else:
         raise ValueError(f"Unsupported file type: {ext}")

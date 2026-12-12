@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: nakeddata-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    # Downloading the embedding model during the build means a cold start
+    # does not have to fetch it again before the first upload.
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/all-MiniLM-L6-v2')"
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      # numpy 1.26.4 ships no wheels for Python 3.13+, which is Render's default.
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: FASTEMBED_CACHE_PATH
+        value: .fastembed_cache
+      - key: MONGO_DB_NAME
+        value: nakeddata
+      - key: GROQ_API_KEY
+        sync: false
+      - key: MONGO_URI
+        sync: false

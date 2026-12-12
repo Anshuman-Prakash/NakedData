@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routes import ask, upload, schema
+from services.ollama_client import active_provider
 import os, httpx
 from dotenv import load_dotenv
 
@@ -28,6 +29,8 @@ async def root():
 
 @app.get("/api/health")
 async def health():
+    if active_provider() == "groq":
+        return {"status": "ok", "llm": "groq"}
     ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     try:
         async with httpx.AsyncClient(timeout=3) as client:
@@ -35,4 +38,4 @@ async def health():
             ollama_ok = r.status_code == 200
     except Exception:
         ollama_ok = False
-    return {"status": "ok", "ollama": ollama_ok}
+    return {"status": "ok", "llm": "ollama", "ollama": ollama_ok}

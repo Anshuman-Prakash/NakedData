@@ -17,3 +17,5 @@ build/
 
 # Local uploads and generated data
 data/uploads/
+
+.fastembed_cache/

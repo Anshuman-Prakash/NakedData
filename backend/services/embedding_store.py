@@ -8,17 +8,23 @@ load_dotenv()
 
 MONGO_URI    = os.getenv("MONGO_URI", "mongodb://localhost:27017")
 MONGO_DB     = os.getenv("MONGO_DB_NAME", "nakeddata")
-EMBED_MODEL  = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
+EMBED_MODEL  = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
 _embed_model = None
 
 
 def _get_model():
+    # fastembed runs the model on ONNX Runtime instead of PyTorch, which keeps
+    # the backend inside the 512 MB memory limit of Render's free tier.
     global _embed_model
     if _embed_model is None:
-        from sentence_transformers import SentenceTransformer
-        _embed_model = SentenceTransformer(EMBED_MODEL)
+        from fastembed import TextEmbedding
+        _embed_model = TextEmbedding(model_name=EMBED_MODEL)
     return _embed_model
+
+
+def _embed(texts: List[str]) -> List[List[float]]:
+    return [vec.tolist() for vec in _get_model().embed(texts)]
 
 
 def _get_collection(name: str):
@@ -64,12 +70,11 @@ def _build_chunks(filename: str, df: pd.DataFrame, schema: Dict) -> List[Dict]:
 
 async def store_embeddings(filename: str, df: pd.DataFrame, schema: Dict):
     col = _get_collection("nakeddata_embeddings")
-    model = _get_model()
     chunks = _build_chunks(filename, df, schema)
+    embeddings = _embed([chunk["text"] for chunk in chunks])
 
     docs = []
-    for chunk in chunks:
-        embedding = model.encode(chunk["text"]).tolist()
+    for chunk, embedding in zip(chunks, embeddings):
         doc_id = hashlib.md5((filename + chunk["text"]).encode()).hexdigest()
         docs.append({
             "_id": doc_id,
@@ -84,8 +89,7 @@ async def store_embeddings(filename: str, df: pd.DataFrame, schema: Dict):
 
 
 async def similarity_search(query: str, filename: str = None, top_k: int = 5) -> List[str]:
-    model = _get_model()
-    q_emb = model.encode(query).tolist()
+    q_emb = _embed([query])[0]
     col = _get_collection("nakeddata_embeddings")
 
     filt = {}
@@ -96,10 +100,12 @@ async def similarity_search(query: str, filename: str = None, top_k: int = 5) ->
     if not docs:
         return []
 
-    from sklearn.metrics.pairwise import cosine_similarity
     import numpy as np
 
-    embeddings = [d["embedding"] for d in docs]
-    sims = cosine_similarity([q_emb], embeddings)[0]
+    # Plain numpy instead of scikit-learn: importing sklearn (and scipy) costs
+    # tens of MB of RAM for what is one matrix-vector product.
+    embeddings = np.array([d["embedding"] for d in docs])
+    q = np.array(q_emb)
+    sims = embeddings @ q / (np.linalg.norm(embeddings, axis=1) * np.linalg.norm(q) + 1e-12)
     top_idx = np.argsort(sims)[::-1][:top_k]
     return [docs[i]["text"] for i in top_idx]

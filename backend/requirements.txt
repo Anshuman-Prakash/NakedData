@@ -10,5 +10,4 @@ pymongo==4.7.3
 motor==3.4.0
 langgraph==0.1.5
 langchain-core==0.2.5
-sentence-transformers==3.0.1
-scikit-learn==1.5.0
+fastembed==0.9.1

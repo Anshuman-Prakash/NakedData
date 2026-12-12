@@ -3,24 +3,33 @@ import pandas as pd
 from typing import Dict, Any
 
 
+def _word(w: str) -> str:
+    # Short words must match whole words: "count" is inside "country" and
+    # "discount", "net" inside "internet", "star" inside "start".
+    return rf"(?:^|_){w}s?(?:_|$)"
+
+
 ROLE_PATTERNS: Dict[str, list] = {
     "revenue":   [r"revenue", r"sales", r"income", r"earning", r"turnover", r"gross"],
     "cost":      [r"cost", r"expense", r"expenditure", r"spend", r"price", r"cogs"],
-    "quantity":  [r"qty", r"quantity", r"units", r"volume", r"count", r"num"],
-    "profit":    [r"profit", r"margin", r"net", r"ebit", r"ebitda"],
+    "quantity":  [r"qty", r"quantity", r"units", r"volume", _word("count"), _word("num")],
+    "profit":    [r"profit", r"margin", _word("net"), r"ebit", r"ebitda"],
     "date":      [r"date", r"time", r"month", r"year", r"day", r"period", r"week", r"quarter"],
-    "region":    [r"region", r"area", r"zone", r"territory", r"geo", r"country", r"state", r"city", r"location"],
+    "region":    [r"region", r"area", r"zone", r"territory", _word("geo"), r"country", r"state", r"city", r"location"],
     "category":  [r"categor", r"type", r"segment", r"class", r"group", r"tier"],
-    "product":   [r"product", r"item", r"sku", r"good", r"service", r"model"],
+    "product":   [r"product", r"item", r"sku", _word("good"), r"service", r"model"],
     "customer":  [r"customer", r"client", r"user", r"account", r"buyer", r"member"],
     "id":        [r"^id$", r"_id$", r"^key$"],
-    "rating":    [r"rating", r"score", r"review", r"rank", r"star"],
+    "rating":    [r"rating", r"score", r"review", r"rank", _word("star")],
     "status":    [r"status", r"state", r"flag", r"active", r"enabled"],
 }
 
 
+NUMERIC_ROLES = ("revenue", "cost", "quantity", "profit", "numeric", "rating")
+
+
 def _match_role(col: str) -> str:
-    col_lower = col.lower().replace(" ", "_")
+    col_lower = re.sub(r"[^a-z0-9]+", "_", col.lower()).strip("_")
     for role, patterns in ROLE_PATTERNS.items():
         for pat in patterns:
             if re.search(pat, col_lower):
@@ -34,12 +43,23 @@ def detect_schema(df: pd.DataFrame) -> Dict[str, Any]:
         dtype = str(df[col].dtype)
         role = _match_role(col)
 
+        is_numeric = pd.api.types.is_numeric_dtype(df[col])
+
+        # A name can suggest a metric while the values are text ("Sales Method"
+        # holds "In-store"); summing those would fail, so treat them as labels.
+        if role in NUMERIC_ROLES and not is_numeric:
+            role = "label"
+
         # Override role based on dtype if pattern didn't match well
         if role == "other":
-            if pd.api.types.is_numeric_dtype(df[col]):
+            if is_numeric:
                 role = "numeric"
             elif pd.api.types.is_datetime64_any_dtype(df[col]):
                 role = "date"
+            else:
+                # Unrecognised text columns ("Retailer", "Ship Mode") are still
+                # labels a user may group by when they name them.
+                role = "label"
 
         # Try to parse date columns
         if role == "date" and not pd.api.types.is_datetime64_any_dtype(df[col]):
@@ -65,9 +85,9 @@ def detect_schema(df: pd.DataFrame) -> Dict[str, Any]:
         }
 
     # Identify primary numeric, date, and category columns
-    numeric_cols = [c for c, v in schema.items() if v["role"] in ("revenue", "cost", "quantity", "profit", "numeric", "rating")]
+    numeric_cols = [c for c, v in schema.items() if v["role"] in NUMERIC_ROLES]
     date_cols    = [c for c, v in schema.items() if v["role"] == "date"]
-    cat_cols     = [c for c, v in schema.items() if v["role"] in ("region", "category", "product", "customer", "status")]
+    cat_cols     = [c for c, v in schema.items() if v["role"] in ("region", "category", "product", "customer", "status", "label")]
 
     return {
         "columns": schema,
